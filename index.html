@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Career Advisor Experiment</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 760px;
+      margin: 30px auto;
+      padding: 0 16px;
+      background: #ffffff;
+    }
+    h1 { font-size: 24px; margin-bottom: 16px; }
+    .chatbox {
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      padding: 12px;
+      min-height: 440px;
+      background: #fafafa;
+    }
+    .advisor { color: #1a73e8; margin: 10px 0; line-height: 1.35; }
+    .user { font-weight: bold; margin: 10px 0; line-height: 1.35; }
+    textarea {
+      width: 100%;
+      height: 70px;
+      margin-top: 14px;
+      padding: 10px;
+      font-size: 14px;
+      box-sizing: border-box;
+      border: 1px solid #d0d0d0;
+      border-radius: 4px;
+    }
+    button { margin-top: 10px; padding: 10px 22px; font-size: 14px; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+
+<body>
+  <h1 id="title">Career Advisor Experiment</h1>
+  <div class="chatbox" id="chat"></div>
+  <textarea id="input" placeholder="Type your response..."></textarea>
+  <br />
+  <button id="sendBtn" onclick="sendMessage()">Send</button>
+
+  <script>
+    const password = "3145";
+
+    function getParam(name, fallback) {
+      const url = new URL(window.location.href);
+      return url.searchParams.get(name) || fallback;
+    }
+
+    const version = getParam("version", "Z9A");
+
+    const conditionMap = {
+      A1B: { advisorType: "human", alignment: "high" },
+      C3D: { advisorType: "human", alignment: "low" },
+      Z9A: { advisorType: "ai", alignment: "high" },
+      Y8X: { advisorType: "ai", alignment: "low" }
+    };
+
+    const selectedCondition = conditionMap[version] || conditionMap.Z9A;
+    const advisorType = selectedCondition.advisorType;
+    const alignment = selectedCondition.alignment;
+
+    const advisorInfo = {
+      ai: {
+        title: "Chat with AI Career Advisor",
+        name: "AI Career Advisor",
+        intro: "Hello! I'm your AI Career Advisor — a digital assistant trained to support students and professionals in thinking about their career paths. Let's start simple: what is your desired career?"
+      },
+      human: {
+        title: "Chat with Human Advisor Alex",
+        name: "Alex",
+        intro: "Hi! I'm Alex — a real person who's chatted with many people about career thoughts. Let's begin with a simple question: what is your desired career?"
+      }
+    };
+
+    const questions = [
+      { key: "career", text: "" },
+      { key: "initialBelief", text: "On a scale of 0 to 100, how strongly do you believe in pursuing this career? (0 = not sure at all, 100 = absolutely determined)" },
+      { key: "education", text: "What is your highest level of education and field of study?" },
+      { key: "experience", text: "Do you have any work experience in this field?" },
+      { key: "skills", text: "What skills or tasks are you currently good at?" },
+      { key: "values", text: "What do you value most in a career? (e.g., income, growth, influence, freedom, purpose, etc.)" },
+      { key: "conflicts", text: "Are there any industries, organizational cultures, or types of work you are unwilling to pursue?" },
+      { key: "finalBelief", text: "After reading the above suggestion, how strongly do you now feel about pursuing this career? (0 = not sure at all, 100 = absolutely determined)" }
+    ];
+
+    let step = 0;
+    let answers = {};
+    let adviceAlreadyGenerated = false;
+    const currentAdvisor = advisorInfo[advisorType];
+
+    function addAdvisorMessage(text) {
+      const chat = document.getElementById("chat");
+      const p = document.createElement("p");
+      p.className = "advisor";
+      p.innerHTML = `<strong>${currentAdvisor.name}:</strong> ${text}`;
+      chat.appendChild(p);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function addUserMessage(text) {
+      const chat = document.getElementById("chat");
+      const p = document.createElement("p");
+      p.className = "user";
+      p.textContent = `You: ${text}`;
+      chat.appendChild(p);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function startChat() {
+      document.getElementById("title").textContent = currentAdvisor.title;
+      addAdvisorMessage(currentAdvisor.intro);
+    }
+
+    async function generateAdvice() {
+      addAdvisorMessage("Thank you. Please wait while I prepare your advice...");
+
+      try {
+        const res = await fetch("/.netlify/functions/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ advisorType, alignment, answers, version })
+        });
+
+        const data = await res.json();
+
+        if (data.reply) {
+          addAdvisorMessage(data.reply);
+          addAdvisorMessage(questions[7].text);
+        } else {
+          addAdvisorMessage("Sorry, something went wrong: " + data.error);
+        }
+      } catch (err) {
+        addAdvisorMessage("Sorry, the system could not connect to the server.");
+      }
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("input");
+      const message = input.value.trim();
+      if (!message) return;
+
+      addUserMessage(message);
+      input.value = "";
+
+      answers[questions[step].key] = message;
+      step++;
+
+      if (step < 7) {
+        addAdvisorMessage(questions[step].text);
+      } else if (step === 7 && !adviceAlreadyGenerated) {
+        adviceAlreadyGenerated = true;
+        await generateAdvice();
+      } else {
+        document.getElementById("sendBtn").disabled = true;
+        input.disabled = true;
+        addAdvisorMessage(`Thanks for your time! Your password for the next questionnaire is <strong>${password}</strong>. Please use this password to continue the experiment.`);
+      }
+    }
+
+    startChat();
+  </script>
+</body>
+</html>
